@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SilvaTok + Zap</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      height: 100%; background: #000; color: #fff;
+      font-family: system-ui, -apple-system, sans-serif; overflow: hidden;
+    }
+
+    /* TELAS PRINCIPAIS */
+    .screen { display: none; width: 100vw; height: 100dvh; position: relative; }
+    .screen.active { display: flex; flex-direction: column; }
+
+    /* ================= TIKTOK FEED ================= */
+    .topbar {
+      position: fixed; top: 12px; left: 0; right: 0; z-index: 30;
+      display: flex; justify-content: center; gap: 16px;
+      font-weight: 700; font-size: 15px; text-shadow: 0 1px 6px #000;
+    }
+    .topbar button {
+      background: none; border: none; color: rgba(255,255,255,0.65);
+      font: inherit; cursor: pointer; padding: 4px 8px;
+    }
+    .topbar button.active { color: #fff; border-bottom: 2px solid #ff2e55; }
+
+    .feed {
+      height: calc(100dvh - 58px); width: 100vw;
+      overflow-y: scroll; scroll-snap-type: y mandatory; scrollbar-width: none;
+    }
+    .feed::-webkit-scrollbar { display: none; }
+    .card {
+      position: relative; height: calc(100dvh - 58px); width: 100vw;
+      scroll-snap-align: start; scroll-snap-stop: always;
+      background: #09090b; overflow: hidden;
+    }
+    video { width: 100%; height: 100%; object-fit: cover; }
+    .overlay {
+      position: absolute; inset: 0; pointer-events: none;
+      background: linear-gradient(to top, rgba(0,0,0,0.85) 0%, transparent 45%, rgba(0,0,0,0.35) 100%);
+    }
+    .meta {
+      position: absolute; left: 14px; right: 78px; bottom: 18px; z-index: 10; pointer-events: none;
+    }
+    .badge {
+      display: inline-block; font-size: 10px; font-weight: 800; padding: 3px 8px;
+      border-radius: 999px; margin-bottom: 6px; background: #ff2e55;
+    }
+    .badge.funny { background: #facc15; color: #000; }
+    .author { font-weight: 800; font-size: 15px; margin-bottom: 4px; }
+    .caption { font-size: 13px; line-height: 1.35; opacity: 0.95; }
+
+    .actions {
+      position: absolute; right: 10px; bottom: 20px; z-index: 10;
+      display: flex; flex-direction: column; align-items: center; gap: 12px;
+    }
+    .act-btn {
+      background: none; border: none; color: #fff; display: flex; flex-direction: column;
+      align-items: center; gap: 2px; font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+    .circle {
+      width: 44px; height: 44px; border-radius: 50%;
+      background: rgba(255,255,255,0.16); backdrop-filter: blur(8px);
+      display: flex; align-items: center; justify-content: center; font-size: 18px;
+    }
+    .liked .circle { background: #ff2e55; }
+    .saved .circle { background: #facc15; color: #000; }
+
+    .sound-btn {
+      position: fixed; top: 52px; right: 12px; z-index: 30;
+      background: rgba(0,0,0,0.65); border: 1px solid rgba(255,255,255,0.25);
+      color: #fff; padding: 5px 10px; border-radius: 999px; font-size: 11px; cursor: pointer;
+    }
+
+    /* ================= WHATSAPP CHATS ================= */
+    .wa-header {
+      background: #075e54; padding: 14px 16px; display: flex; align-items: center;
+      justify-content: space-between; font-weight: 800; font-size: 18px;
+    }
+    .wa-subtabs {
+      display: flex; background: #075e54; border-bottom: 1px solid rgba(255,255,255,0.12);
+    }
+    .wa-subtabs button {
+      flex: 1; padding: 10px; background: none; border: none; color: rgba(255,255,255,0.7);
+      font-weight: 700; font-size: 13px; cursor: pointer; border-bottom: 3px solid transparent;
+    }
+    .wa-subtabs button.active { color: #fff; border-bottom-color: #25d366; }
+    .wa-body {
+      flex: 1; overflow-y: auto; background: #0b141a; padding-bottom: 70px;
+    }
+    .chat-item {
+      display: flex; align-items: center; gap: 12px; padding: 12px 14px;
+      border-bottom: 1px solid rgba(255,255,255,0.06); cursor: pointer;
+    }
+    .chat-item:active { background: #182229; }
+    .avatar {
+      width: 48px; height: 48px; border-radius: 50%; display: flex;
+      align-items: center; justify-content: center; font-weight: 800; font-size: 18px;
+      background: #128c7e; color: #fff; flex-shrink: 0;
+    }
+    .chat-info { flex: 1; min-width: 0; }
+    .chat-name { font-weight: 700; font-size: 15px; display: flex; justify-content: space-between; }
+    .chat-time { font-size: 11px; color: #8696a0; font-weight: 400; }
+    .chat-last { font-size: 13px; color: #8696a0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+
+    /* ================= CHAT ROOM ================= */
+    #chat-room { background: #0b141a; z-index: 40; position: fixed; inset: 0; }
+    .room-msgs {
+      flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px;
+      background: #0b141a;
+    }
+    .msg {
+      max-width: 78%; padding: 8px 11px; border-radius: 10px; font-size: 14px; line-height: 1.35;
+      position: relative;
+    }
+    .msg.in { align-self: flex-start; background: #202c33; border-top-left-radius: 2px; }
+    .msg.out { align-self: flex-end; background: #005c4b; border-top-right-radius: 2px; }
+    .msg-meta { font-size: 10px; color: rgba(255,255,255,0.65); text-align: right; margin-top: 3px; }
+    .room-input {
+      display: flex; gap: 8px; padding: 8px 10px; background: #111b21; align-items: center;
+    }
+    .room-input input {
+      flex: 1; padding: 10px 14px; border-radius: 999px; border: none;
+      background: #2a3942; color: #fff; font-size: 14px; outline: none;
+    }
+    .room-input button {
+      width: 42px; height: 42px; border-radius: 50%; border: none;
+      background: #00a884; color: #fff; font-size: 18px; cursor: pointer;
+    }
+
+    /* ================= STATUS ================= */
+    .status-ring { border: 3px solid #25d366; padding: 2px; border-radius: 50%; }
+    #status-view {
+      display: none; position: fixed; inset: 0; background: #111; z-index: 60;
+      flex-direction: column; justify-content: space-between; padding: 20px;
+    }
+    #status-view.active { display: flex; }
+
+    /* ================= COMENTÁRIOS DRAWER ================= */
+    #comments-modal {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55);
+      z-index: 50; align-items: flex-end;
+    }
+    #comments-modal.active { display: flex; }
+    .drawer {
+      width: 100%; height: 62dvh; background: #18181b; border-radius: 18px 18px 0 0;
+      display: flex; flex-direction: column; padding: 14px;
+    }
+    .drawer-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-weight: 800; }
+    .drawer-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    .cmt { background: #27272a; padding: 8px 10px; border-radius: 10px; font-size: 13px; }
+    .cmt b { color: #f472b6; }
+    .drawer-form { display: flex; gap: 8px; margin-top: 10px; }
+    .drawer-form input { flex: 1; padding: 10px; border-radius: 999px; border: none; background: #27272a; color: #fff; }
+    .drawer-form button { padding: 0 16px; border-radius: 999px; border: none; background: #ff2e55; color: #fff; font-weight: 700; }
+
+    /* ================= PERFIL ================= */
+    .profile-box { padding: 24px 16px; text-align: center; flex: 1; background: #0b141a; }
+    .stats-row { display: flex; justify-content: space-around; margin: 20px 0; background: #182229; padding: 14px; border-radius: 12px; }
+    .stats-row div b { display: block; font-size: 20px; color: #25d366; }
+
+    /* ================= NAV INFERIOR ================= */
+    .bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; height: 58px; z-index: 35;
+      background: #09090b; border-top: 1px solid rgba(255,255,255,0.12);
+      display: flex; align-items: center; justify-content: space-around;
+    }
+    .bottom-nav button {
+      background: none; border: none; color: #9ca3af; font-size: 11px; font-weight: 700;
+      display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;
+    }
+    .bottom-nav button.active { color: #fff; }
+    .bottom-nav button span { font-size: 19px; }
+
+    .toast {
+      position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%);
+      background: rgba(0,0,0,0.85); color: #fff; padding: 8px 14px; border-radius: 999px;
+      font-size: 12px; z-index: 80; display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- TELA 1: FEED TIKTOK -->
+  <section id="screen-feed" class="screen active">
+    <div class="topbar">
+      <button id="tab-all" class="active">Para ti</button>
+      <button id="tab-silva">Silva</button>
+      <button id="tab-funny">Engraçados</button>
+    </div>
+    <button class="sound-btn" id="sound-btn">🔇 Ativar som</button>
+    <main class="feed" id="feed"></main>
+  </section>
+
+  <!-- TELA 2: WHATSAPP -->
+  <section id="screen-wa" class="screen">
+    <div class="wa-header">
+      <span>SilvaZap</span>
+      <span style="font-size:14px;opacity:0.85;">💬</span>
+    </div>
+    <div class="wa-subtabs">
+      <button id="wa-tab-chats" class="active">CONVERSAS</button>
+      <button id="wa-tab-status">STATUS</button>
+    </div>
+    <div class="wa-body" id="wa-list"></div>
+  </section>
+
+  <!-- TELA 3: PERFIL -->
+  <section id="screen-profile" class="screen">
+    <div class="wa-header"><span>Meu Perfil</span></div>
+    <div class="profile-box">
+      <div class="avatar" style="width:76px;height:76px;font-size:28px;margin:0 auto 10px;background:#ff2e55;">EU</div>
+      <h3>@usuario.luanda</h3>
+      <p style="font-size:13px;color:#94a3b8;margin-top:4px;">SilvaTok + SilvaZap</p>
+      <div class="stats-row">
+        <div><b id="stat-likes">0</b><span style="font-size:12px;color:#94a3b8;">Curtidos</span></div>
+        <div><b id="stat-saved">0</b><span style="font-size:12px;color:#94a3b8;">Guardados</span></div>
+        <div><b id="stat-msgs">0</b><span style="font-size:12px;color:#94a3b8;">Mensagens</span></div>
+      </div>
+      <button onclick="resetarDados()" style="padding:10px 18px;border:none;border-radius:10px;background:#ef4444;color:#fff;font-weight:700;cursor:pointer;">
+        Limpar favoritos e chats
+      </button>
+    </div>
+  </section>
+
+  <!-- SALA DE CHAT WHATSAPP -->
+  <div id="chat-room" class="screen">
+    <div class="wa-header">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <button id="btn-back-chat" style="background:none;border:none;color:#fff;font-size:20px;cursor:pointer;">←</button>
+        <div>
+          <div id="room-name" style="font-size:16px;">Silva</div>
+          <div style="font-size:11px;font-weight:400;opacity:0.85;">online agora</div>
+        </div>
+      </div>
+    </div>
+    <div class="room-msgs" id="room-msgs"></div>
+    <form class="room-input" id="room-form">
+      <input type="text" id="room-text" placeholder="Mensagem..." autocomplete="off" />
+      <button type="submit">➤</button>
+    </form>
+  </div>
+
+  <!-- STATUS VIEWER -->
+  <div id="status-view">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <b id="status-author">Silva</b>
+      <button onclick="fecharStatus()" style="background:none;border:none;color:#fff;font-size:24px;cursor:pointer;">×</button>
+    </div>
+    <div id="status-text" style="text-align:center;font-size:22px;font-weight:700;padding:20px;"></div>
+    <div style="text-align:center;font-size:12px;opacity:0.7;">Toque em × para fechar</div>
+  </div>
+
+  <!-- DRAWER DE COMENTÁRIOS -->
+  <div id="comments-modal">
+    <div class="drawer">
+      <div class="drawer-head">
+        <span id="cmt-title">Comentários</span>
+        <button onclick="fecharComentarios()" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer;">×</button>
+      </div>
+      <div class="drawer-list" id="cmt-list"></div>
+      <form class="drawer-form" id="cmt-form">
+        <input type="text" id="cmt-input" placeholder="Adiciona um comentário..." required />
+        <button type="submit">Enviar</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- BARRA INFERIOR -->
+  <nav class="bottom-nav">
+    <button class="active" data-nav="feed"><span>▶</span>Vídeos</button>
+    <button data-nav="wa"><span>💬</span>Conversas</button>
+    <button data-nav="profile"><span>👤</span>Perfil</button>
+  </nav>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const VIDEOS = [
+      { id: 1, cat: "silva", author: "@silva.oficial", caption: "Bastidores do dia em Luanda — mais um vídeo da Silva.", likes: 4820, src: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4" },
+      { id: 2, cat: "silva", author: "@diario.da.silva", caption: "Ela chegou sem avisar e mudou o clima da cena.", likes: 9310, src: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4" },
+      { id: 3, cat: "funny", author: "@risos.rapidos", caption: "Quando o plano dá errado logo nos primeiros 3 segundos.", likes: 12400, src: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4" },
+      { id: 4, cat: "silva", author: "@foco.silva", caption: "Treino noturno antes da próxima missão com a Silva.", likes: 6150, src: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoy.mp4" },
+      { id: 5, cat: "silva", author: "@silva.archive", caption: "Olhar de quem já sabe o final da história.", likes: 7890, src: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4" },
+      { id: 6, cat: "funny", author: "@meme.da.hora", caption: "Ninguém avisou que ia escorregar ao vivo.", likes: 18200, src: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/WeAreGoingOnBullrun.mp4" }
+    ];
+
+    const CONTATOS = [
+      { id: "silva", nome: "Silva ❤️", cor: "#ec4899", letra: "S", status: "No estúdio a gravar mais um vídeo para vocês ✨" },
+      { id: "grupo", nome: "Grupo da Silva", cor: "#0284c7", letra: "G", status: "Novo vídeo engraçado no feed!" },
+      { id: "luanda", nome: "Amigos de Luanda", cor: "#16a34a", letra: "L", status: "Hoje tem live à noite!" },
+      { id: "memes", nome: "Só Risos 😂", cor: "#ca8a04", letra: "R", status: "Manda os melhores memes aqui" }
+    ];
+
+    const state = {
+      muted: true,
+      likes: new Set(JSON.parse(localStorage.getItem("likes") || "[]")),
+      saved: new Set(JSON.parse(localStorage.getItem("saved") || "[]")),
+      comments: JSON.parse(localStorage.getItem("comments") || '{"1":[{"u":"@luanda","t":"Silva sempre incrível!"}]}'),
+      chats: JSON.parse(localStorage.getItem("chats") || JSON.stringify({
+        silva: [{ me: false, text: "Oi! Viste o meu último vídeo?", time: "21:10" }],
+        grupo: [{ me: false, text: "Alguém já viu o vídeo engraçado novo?", time: "20:45" }],
+        luanda: [{ me: false, text: "Como está a correr o dia?", time: "19:30" }],
+        memes: [{ me: false, text: "Esse meme ficou bom demais 😂", time: "18:05" }]
+      })),
+      activeVideoId: null,
+      activeChatId: null,
+      waSub: "chats"
+    };
+
+    function saveState() {
+      localStorage.setItem("likes", JSON.stringify([...state.likes]));
+      localStorage.setItem("saved", JSON.stringify([...state.saved]));
+      localStorage.setItem("comments", JSON.stringify(state.comments));
+      localStorage.setItem("chats", JSON.stringify(state.chats));
+      atualizarPerfil();
+    }
+
+    function toast(txt) {
+      const el = document.getElementById("toast");
+      el.textContent = txt; el.style.display = "block";
+      setTimeout(() => (el.style.display = "none"), 1800);
+    }
+
+    // ---- TIKTOK ----
+    const feedEl = document.getElementById("feed");
+    let observer;
+    function buildFeed(filter) {
+      const list = filter === "all" ? VIDEOS : VIDEOS.filter(v => v.cat === filter);
+      feedEl.innerHTML = "";
+      list.forEach(item => {
+        const card = document.createElement("section");
+        card.className = "card";
+        const video = document.createElement("video");
+        video.src = item.src; video.loop = true; video.playsInline = true; video.muted = state.muted;
+        video.onclick = () => video.paused ? video.play().catch(() => {}) : video.pause();
+
+        const ov = document.createElement("div"); ov.className = "overlay";
+        const meta = document.createElement("div"); meta.className = "meta";
+        const isF = item.cat === "funny";
+        meta.innerHTML = `<div class="badge ${isF ? "funny" : ""}">${isF ? "ENGRAÇADO" : "SILVA"}</div><div class="author">${item.author}</div><div class="caption">${item.caption}</div>`;
+
+        const actions = document.createElement("div"); actions.className = "actions";
+        const likeBtn = document.createElement("button");
+        likeBtn.className = "act-btn" + (state.likes.has(item.id) ? " liked" : "");
+        const drawLike = () => {
+          const on = state.likes.has(item.id);
+          likeBtn.className = "act-btn" + (on ? " liked" : "");
+          likeBtn.innerHTML = `<div class="circle">♥</div><span>${(item.likes + (on ? 1 : 0)).toLocaleString()}</span>`;
+        };
+        drawLike();
+        likeBtn.onclick = () => { state.likes.has(item.id) ? state.likes.delete(item.id) : state.likes.add(item.id); drawLike(); saveState(); };
+
+        const cmtBtn = document.createElement("button");
+        cmtBtn.className = "act-btn";
+        cmtBtn.innerHTML = `<div class="circle">💬</div><span>${(state.comments[item.id] || []).length}</span>`;
+        cmtBtn.onclick = () => abrirComentarios(item.id);
+
+        const saveBtn = document.createElement("button");
+        const drawSave = () => {
+          const on = state.saved.has(item.id);
+          saveBtn.className = "act-btn" + (on ? " saved" : "");
+          saveBtn.innerHTML = `<div class="circle">★</div><span>${on ? "Salvo" : "Salvar"}</span>`;
+        };
+        drawSave();
+        saveBtn.onclick = () => { state.saved.has(item.id) ? state.saved.delete(item.id) : state.saved.add(item.id); drawSave(); saveState(); toast("Guardado!"); };
+
+        const shareBtn = document.createElement("button");
+        shareBtn.className = "act-btn";
+        shareBtn.innerHTML = `<div class="circle">↗</div><span>Partilhar</span>`;
+        shareBtn.onclick = () => { navigator.clipboard?.writeText(item.caption); toast("Legenda copiada!"); };
+
+        actions.append(likeBtn, cmtBtn, saveBtn, shareBtn);
+        card.append(video, ov, meta, actions);
+        feedEl.append(card);
+      });
+      if (observer) observer.disconnect();
+      observer = new IntersectionObserver(entries => {
+        entries.forEach(en => {
+          const v = en.target.querySelector("video");
+          if (!v) return;
+          if (en.isIntersecting && en.intersectionRatio >= 0.65) { v.muted = state.muted; v.play().catch(() => {}); }
+          else v.pause();
+        });
+      }, { threshold: [0.65] });
+      document.querySelectorAll(".card").forEach(c => observer.observe(c));
+    }
+
+    document.getElementById("sound-btn").onclick = (e) => {
+      state.muted = !state.muted;
+      e.target.textContent = state.muted ? "🔇 Ativar som" : "🔊 Som ligado";
+      document.querySelectorAll("video").forEach(v => v.muted = state.muted);
+    };
+    ["all", "silva", "funny"].forEach(f => {
+      document.getElementById("tab-" + f).onclick = (e) => {
+        document.querySelectorAll(".topbar button").forEach(b => b.classList.remove("active"));
+        e.target.classList.add("active");
+        buildFeed(f); feedEl.scrollTop = 0;
+      };
+    });
+
+    // ---- COMENTÁRIOS ----
+    function abrirComentarios(vidId) {
+      state.activeVideoId = vidId;
+      document.getElementById("comments-modal").classList.add("active");
+      const list = document.getElementById("cmt-list");
+      const arr = state.comments[vidId] || [];
+      list.innerHTML = arr.length ? arr.m
